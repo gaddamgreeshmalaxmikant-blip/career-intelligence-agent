@@ -1,8 +1,16 @@
 from fastapi import FastAPI, UploadFile, File
 import fitz
 import requests
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # -----------------------------
@@ -10,45 +18,46 @@ app = FastAPI()
 # -----------------------------
 def extract_skills(text):
 
-    skill_database = {
-        "python": "Python",
-        "java": "Java",
-        "sql": "SQL",
-        "mysql": "MySQL",
-        "postgresql": "PostgreSQL",
-        "machine learning": "Machine Learning",
-        "deep learning": "Deep Learning",
-        "tensorflow": "TensorFlow",
-        "pytorch": "PyTorch",
-        "nlp": "NLP",
-        "data analysis": "Data Analysis",
-        "power bi": "Power BI",
-        "powerbi": "Power BI",
-        "excel": "Excel",
-        "git": "Git",
-        "github": "GitHub",
-        "react": "React",
-        "javascript": "JavaScript",
-        "html": "HTML",
-        "css": "CSS",
-        "fastapi": "FastAPI",
-        "django": "Django",
-        "flask": "Flask",
-        "docker": "Docker",
-        "kubernetes": "Kubernetes",
-        "aws": "AWS",
-        "statistics": "Statistics"
-    }
-
     text = text.lower()
 
-    found = []
+    skill_database = [
+        "python",
+        "java",
+        "sql",
+        "mysql",
+        "postgresql",
+        "excel",
+        "power bi",
+        "powerbi",
+        "git",
+        "github",
+        "react",
+        "javascript",
+        "html",
+        "css",
+        "fastapi",
+        "django",
+        "flask",
+        "docker",
+        "kubernetes",
+        "aws",
+        "machine learning",
+        "deep learning",
+        "tensorflow",
+        "pytorch",
+        "nlp",
+        "statistics",
+        "data analysis"
+    ]
 
-    for keyword, skill in skill_database.items():
-        if keyword in text:
-            found.append(skill)
+    found_skills = []
 
-    return list(set(found))
+    for skill in skill_database:
+
+        if skill in text:
+            found_skills.append(skill.title())
+
+    return list(set(found_skills))
 
 
 # -----------------------------
@@ -88,7 +97,37 @@ JOB_ROLES = {
         "Git"
     ]
 }
+# -----------------------------
+# COMPANY REQUIREMENTS
+# -----------------------------
+COMPANIES = {
 
+    "Capgemini": [
+        "Python",
+        "SQL",
+        "Git",
+        "Communication"
+    ],
+
+    "TCS": [
+        "Java",
+        "SQL",
+        "Problem Solving"
+    ],
+
+    "Infosys": [
+        "Python",
+        "SQL",
+        "Git"
+    ],
+
+    "Accenture": [
+        "Python",
+        "Java",
+        "SQL",
+        "Git"
+    ]
+}
 
 # -----------------------------
 # RECOMMENDATIONS
@@ -382,4 +421,70 @@ async def career_analysis_github(
         "recommendations": recommendations,
         "roadmap": roadmap,
         "project_recommendations": project_recommendations
+    }
+@app.post("/debug-resume")
+async def debug_resume(file: UploadFile = File(...)):
+
+    pdf_bytes = await file.read()
+
+    pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
+
+    text = ""
+
+    for page in pdf:
+        text += page.get_text()
+
+    return {
+        "characters_extracted": len(text),
+        "first_1000_characters": text[:1000]
+    }
+# -----------------------------
+# COMPANY READINESS
+# -----------------------------
+@app.post("/company-readiness")
+async def company_readiness(
+    file: UploadFile = File(...),
+    company: str = "Capgemini"
+):
+
+    pdf_bytes = await file.read()
+
+    pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
+
+    text = ""
+
+    for page in pdf:
+        text += page.get_text()
+
+    student_skills = extract_skills(text)
+
+    required_skills = COMPANIES.get(company, [])
+
+    matching_skills = [
+        skill
+        for skill in student_skills
+        if skill in required_skills
+    ]
+
+    missing_skills = [
+        skill
+        for skill in required_skills
+        if skill not in student_skills
+    ]
+
+    score = 0
+
+    if required_skills:
+        score = int(
+            len(matching_skills)
+            /
+            len(required_skills)
+            * 100
+        )
+
+    return {
+        "company": company,
+        "readiness_score": score,
+        "matching_skills": matching_skills,
+        "missing_skills": missing_skills
     }
